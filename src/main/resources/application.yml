@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: job-queue
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/jobs}
+    username: ${DB_USER:jobs}
+    password: ${DB_PASSWORD:jobs}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: 4
+      connection-timeout: 5000
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  tomcat:
+    max-connections: ${API_MAX_CONNECTIONS:4096}
+
+api:
+  max-inflight: ${API_MAX_INFLIGHT:256}    # concurrent /jobs requests before shedding with 503
+  admission-wait: ${API_ADMISSION_WAIT:50ms}
+
+queue:
+  api-enabled: ${QUEUE_API_ENABLED:true}
+  worker-enabled: ${QUEUE_WORKER_ENABLED:true}
+  worker-id: ${WORKER_ID:}
+  concurrency: ${WORKER_CONCURRENCY:32}
+  max-claim-batch: ${WORKER_MAX_CLAIM_BATCH:32}
+  lease: ${WORKER_LEASE:30s}
+  poll-min: ${WORKER_POLL_MIN:10ms}
+  poll-max: ${WORKER_POLL_MAX:1s}
+  retry-base: ${RETRY_BASE:200ms}
+  retry-cap: ${RETRY_CAP:30s}
+  reaper-interval: ${REAPER_INTERVAL:5s}
+  notify-on-enqueue: ${NOTIFY_ON_ENQUEUE:true}
+  shutdown-grace: ${WORKER_SHUTDOWN_GRACE:20s}
+  demo-mode: ${DEMO_MODE:false}          # dashboard kill-worker / reset buttons; never enable in production
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    distribution:
+      percentiles-histogram:
+        jobqueue.e2e.latency: true
+        jobqueue.queue.wait: true
+        jobqueue.handler.duration: true
+        http.server.requests: true
+
+logging:
+  level:
+    dev.jobqueue: INFO

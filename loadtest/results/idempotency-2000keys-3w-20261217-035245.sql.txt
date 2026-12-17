@@ -1,0 +1,18 @@
+# idempotency-2000keys-3w  (workers=3, 2026-12-17T08:52:47Z)
+
+## invariants
+                 invariant                  |      value      | ok 
+--------------------------------------------+-----------------+----
+ queue drained (queued + running = 0)       | 0               | t
+ no lost jobs (succeeded + dead = enqueued) | 2000 + 0 = 2000 | t
+ one effect per succeeded job               | 2000            | t
+ zero duplicate completions                 | 0               | t
+ every dead job has a pending DLQ row       | 0               | t
+
+
+## distinct jobs created (must equal KEYS=2000)
+ jobs | distinct_keys 
+------+---------------
+ 2000 |          2000
+(1 row)
+

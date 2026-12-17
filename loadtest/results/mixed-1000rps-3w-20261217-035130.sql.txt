@@ -1,0 +1,32 @@
+# mixed-1000rps-3w  (workers=3, 2026-12-17T08:52:32Z)
+
+## worker-side throughput and end-to-end latency
+ jobs_succeeded_first_try | processing_span_s | processed_jobs_per_s | e2e_p50_ms | e2e_p95_ms | e2e_p99_ms | e2e_max_ms | queue_wait_p99_ms 
+--------------------------+-------------------+----------------------+------------+------------+------------+------------+-------------------
+                    50195 |             59.66 |                841.4 |        2.1 |        4.0 |        4.8 |       14.3 |               4.2
+
+
+## invariants
+                 invariant                  |        value         | ok 
+--------------------------------------------+----------------------+----
+ queue drained (queued + running = 0)       | 0                    | t
+ no lost jobs (succeeded + dead = enqueued) | 56963 + 3038 = 60001 | t
+ one effect per succeeded job               | 56963                | t
+ zero duplicate completions                 | 0                    | t
+ every dead job has a pending DLQ row       | 3038                 | t
+
+
+## per-type outcomes
+  type  |  status   | jobs  | min_attempts | max_attempts 
+--------+-----------+-------+--------------+--------------
+ flaky  | succeeded |  9051 |            1 |            4
+ noop   | succeeded | 47912 |            1 |            1
+ poison | dead      |  3038 |            3 |            3
+
+                         check                          | ok 
+--------------------------------------------------------+----
+ DLQ holds only poison jobs                             | t
+ flaky: all succeeded on attempt failTimes+1            | t
+ poison: all dead after 3 attempts, each with a DLQ row | t
+ noop: all succeeded on attempt 1                       | t
+

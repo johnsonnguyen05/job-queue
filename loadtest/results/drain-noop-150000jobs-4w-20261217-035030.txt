@@ -1,0 +1,14 @@
+# drain: 150000 x noop (sleep_ms=10), workers=4, concurrency/worker=32
+ jobs_done | span_s | jobs_per_s | workers_seen 
+-----------+--------+------------+--------------
+    150000 |  14.64 |      10245 |            4
+(1 row)
+
+                 invariant                  |        value        | ok 
+--------------------------------------------+---------------------+----
+ queue drained (queued + running = 0)       | 0                   | t
+ no lost jobs (succeeded + dead = enqueued) | 150000 + 0 = 150000 | t
+ one effect per succeeded job               | 150000              | t
+ zero duplicate completions                 | 0                   | t
+ every dead job has a pending DLQ row       | 0                   | t
+

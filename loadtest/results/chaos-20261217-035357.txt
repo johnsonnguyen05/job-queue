@@ -1,0 +1,21 @@
+# chaos: killed job_queue-worker-1 mid-run
+
+## jobs recovered from expired leases
+ jobs_reaped_after_lease_expiry | then_succeeded 
+--------------------------------+----------------
+                             32 |             32
+(1 row)
+
+
+## reaper log lines
+reaper: requeued 32 and dead-lettered 0 jobs with expired leases
+
+## invariants
+                 invariant                  |       value       | ok 
+--------------------------------------------+-------------------+----
+ queue drained (queued + running = 0)       | 0                 | t
+ no lost jobs (succeeded + dead = enqueued) | 20001 + 0 = 20001 | t
+ one effect per succeeded job               | 20001             | t
+ zero duplicate completions                 | 0                 | t
+ every dead job has a pending DLQ row       | 0                 | t
+

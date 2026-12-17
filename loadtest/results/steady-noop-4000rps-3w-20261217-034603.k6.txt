@@ -1,0 +1,52 @@
+ Container job_queue-postgres-1 Running 
+ Container job_queue-api-1 Running 
+ Container job_queue-postgres-1 Waiting 
+ Container job_queue-postgres-1 Healthy 
+ Container job_queue-api-1 Waiting 
+ Container job_queue-api-1 Healthy 
+ Container job_queue-k6-run-c4c1b6d3f4e2 Creating 
+ Container job_queue-k6-run-c4c1b6d3f4e2 Created 
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count<40' count=0
+
+    http_req_duration
+    ✓ 'p(99)<250' p(99)=9.36ms
+
+    http_req_failed
+    ✓ 'rate<0.001' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 120001  3999.737928/s
+    checks_succeeded...: 100.00% 120001 out of 120001
+    checks_failed......: 0.00%   0 out of 120001
+
+    ✓ status is 201
+
+    CUSTOM
+    jobs_enqueued..................: 120001 3999.737928/s
+
+    HTTP
+    http_req_duration..............: avg=1.42ms min=437.3µs  med=1.02ms p(90)=2.08ms p(95)=3.19ms p(99)=9.36ms max=46.28ms
+      { expected_response:true }...: avg=1.42ms min=437.3µs  med=1.02ms p(90)=2.08ms p(95)=3.19ms p(99)=9.36ms max=46.28ms
+    http_req_failed................: 0.00%  0 out of 120001
+    http_reqs......................: 120001 3999.737928/s
+
+    EXECUTION
+    dropped_iterations.............: 0      0/s
+    iteration_duration.............: avg=1.49ms min=486.05µs med=1.08ms p(90)=2.16ms p(95)=3.3ms  p(99)=9.63ms max=46.32ms
+    iterations.....................: 120001 3999.737928/s
+    vus............................: 2      min=1           max=12  
+    vus_max........................: 1000   min=1000        max=1000
+
+    NETWORK
+    data_received..................: 60 MB  2.0 MB/s
+    data_sent......................: 18 MB  596 kB/s
+
+
+

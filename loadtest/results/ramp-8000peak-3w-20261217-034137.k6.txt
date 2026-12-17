@@ -1,0 +1,48 @@
+ Container job_queue-api-1 Running 
+ Container job_queue-postgres-1 Running 
+ Container job_queue-postgres-1 Waiting 
+ Container job_queue-postgres-1 Healthy 
+ Container job_queue-api-1 Waiting 
+ Container job_queue-api-1 Healthy 
+ Container job_queue-k6-run-7941ab5d0bf5 Creating 
+ Container job_queue-k6-run-7941ab5d0bf5 Created 
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✗ 'rate<0.01' rate=16.42%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 695683 4343.169754/s
+    checks_succeeded...: 83.57% 581400 out of 695683
+    checks_failed......: 16.42% 114283 out of 695683
+
+    ✗ status is 201
+      ↳  83% — ✓ 581400 / ✗ 114283
+
+    CUSTOM
+    shed_503.......................: 114283 713.472183/s
+
+    HTTP
+    http_req_duration..............: avg=53.03ms med=51.39ms p(95)=166.98ms p(99)=264.18ms max=925.07ms
+      { expected_response:true }...: avg=51.46ms med=27.1ms  p(95)=175.85ms p(99)=274.65ms max=925.07ms
+    http_req_failed................: 16.42% 114283 out of 695683
+    http_reqs......................: 695683 4343.169754/s
+
+    EXECUTION
+    dropped_iterations.............: 5567   34.754947/s
+    iteration_duration.............: avg=55.49ms med=51.56ms p(95)=169.05ms p(99)=276.1ms  max=2.4s    
+    iterations.....................: 695683 4343.169754/s
+    vus............................: 1293   min=0                max=1293
+    vus_max........................: 1386   min=500              max=1386
+
+    NETWORK
+    data_received..................: 314 MB 2.0 MB/s
+    data_sent......................: 95 MB  591 kB/s
+
+
+
+time="2026-12-17T08:44:18Z" level=error msg="thresholds on metrics 'http_req_failed' have been crossed"

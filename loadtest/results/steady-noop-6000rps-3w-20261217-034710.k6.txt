@@ -1,0 +1,54 @@
+ Container job_queue-postgres-1 Running 
+ Container job_queue-api-1 Running 
+ Container job_queue-postgres-1 Waiting 
+ Container job_queue-postgres-1 Healthy 
+ Container job_queue-api-1 Waiting 
+ Container job_queue-api-1 Healthy 
+ Container job_queue-k6-run-d624353e4767 Creating 
+ Container job_queue-k6-run-d624353e4767 Created 
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count<60' count=53
+
+    http_req_duration
+    ✗ 'p(99)<250' p(99)=288.35ms
+
+    http_req_failed
+    ✗ 'rate<0.001' rate=16.92%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 179947 5959.617356/s
+    checks_succeeded...: 83.07% 149487 out of 179947
+    checks_failed......: 16.92% 30460 out of 179947
+
+    ✗ status is 201
+      ↳  83% — ✓ 149487 / ✗ 30460
+
+    CUSTOM
+    jobs_enqueued..................: 149487 4950.820629/s
+
+    HTTP
+    http_req_duration..............: avg=87.08ms min=1.13ms med=68.72ms p(90)=158.09ms p(95)=198.2ms  p(99)=288.35ms max=724.06ms
+      { expected_response:true }...: avg=93.33ms min=1.13ms med=76.78ms p(90)=168.77ms p(95)=208.23ms p(99)=297.97ms max=724.06ms
+    http_req_failed................: 16.92% 30460 out of 179947
+    http_reqs......................: 179947 5959.617356/s
+
+    EXECUTION
+    dropped_iterations.............: 53     1.755293/s
+    iteration_duration.............: avg=87.38ms min=1.16ms med=69.07ms p(90)=158.37ms p(95)=198.52ms p(99)=288.59ms max=1.16s   
+    iterations.....................: 179947 5959.617356/s
+    vus............................: 505    min=448             max=599 
+    vus_max........................: 1009   min=1000            max=1009
+
+    NETWORK
+    data_received..................: 81 MB  2.7 MB/s
+    data_sent......................: 27 MB  888 kB/s
+
+
+
+time="2026-12-17T08:47:42Z" level=error msg="thresholds on metrics 'http_req_duration, http_req_failed' have been crossed"

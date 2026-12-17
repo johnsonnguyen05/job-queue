@@ -1,0 +1,17 @@
+# steady-noop-2000rps-3w  (workers=3, 2026-12-17T08:45:31Z)
+
+## worker-side throughput and end-to-end latency
+ jobs_succeeded_first_try | processing_span_s | processed_jobs_per_s | e2e_p50_ms | e2e_p95_ms | e2e_p99_ms | e2e_max_ms | queue_wait_p99_ms 
+--------------------------+-------------------+----------------------+------------+------------+------------+------------+-------------------
+                    60001 |             29.87 |               2008.8 |        4.1 |       12.0 |       20.4 |       34.2 |              18.9
+
+
+## invariants
+                 invariant                  |       value       | ok 
+--------------------------------------------+-------------------+----
+ queue drained (queued + running = 0)       | 0                 | t
+ no lost jobs (succeeded + dead = enqueued) | 60001 + 0 = 60001 | t
+ one effect per succeeded job               | 60001             | t
+ zero duplicate completions                 | 0                 | t
+ every dead job has a pending DLQ row       | 0                 | t
+

@@ -1,0 +1,53 @@
+ Container job_queue-postgres-1 Running 
+ Container job_queue-api-1 Running 
+ Container job_queue-postgres-1 Waiting 
+ Container job_queue-postgres-1 Healthy 
+ Container job_queue-api-1 Waiting 
+ Container job_queue-api-1 Healthy 
+ Container job_queue-k6-run-0ffa5eb38a3b Creating 
+ Container job_queue-k6-run-0ffa5eb38a3b Created 
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate==0' rate=0.00%
+
+    idem_created_201
+    ✓ 'count==2000' count=2000
+
+    idem_unexpected
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 20000   11532.383354/s
+    checks_succeeded...: 100.00% 20000 out of 20000
+    checks_failed......: 0.00%   0 out of 20000
+
+    ✓ 200 or 201
+
+    CUSTOM
+    idem_created_201...............: 2000   1153.238335/s
+    idem_replayed_200..............: 18000  10379.145018/s
+    idem_unexpected................: 0      0/s
+
+    HTTP
+    http_req_duration..............: avg=16.84ms med=13.04ms p(95)=43.14ms p(99)=67.5ms  max=178.11ms
+      { expected_response:true }...: avg=16.84ms med=13.04ms p(95)=43.14ms p(99)=67.5ms  max=178.11ms
+    http_req_failed................: 0.00%  0 out of 20000
+    http_reqs......................: 20000  11532.383354/s
+
+    EXECUTION
+    iteration_duration.............: avg=17.17ms med=13.33ms p(95)=43.8ms  p(99)=68.31ms max=206.08ms
+    iterations.....................: 20000  11532.383354/s
+    vus............................: 200    min=200        max=200
+    vus_max........................: 200    min=200        max=200
+
+    NETWORK
+    data_received..................: 11 MB  6.2 MB/s
+    data_sent......................: 3.4 MB 2.0 MB/s
+
+
+

@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>job-queue — live dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='6' height='6' rx='1' fill='%23257de0'/%3E%3Crect x='9' y='1' width='6' height='6' rx='1' fill='%23257de0'/%3E%3Crect x='1' y='9' width='6' height='6' rx='1' fill='%23257de0'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1' fill='%23cdd4dd'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #edf0f3;
+    --tile: #ffffff;
+    --ink: #1a2230;
+    --ink-2: #4b5668;
+    --ink-3: #6b7586;
+    --rule: #cdd4dd;
+    --rule-soft: #dfe4ea;
+    --slot-empty: #e3e8ee;
+
+    --waiting: #7a8495;
+    --running: #257de0;
+    --succeeded: #0aac23;   --succeeded-text: #006c10;
+    --retrying: #fbb315;    --retrying-text: #7a4f00;
+    --dead: #dc3c3d;        --dead-text: #b4282a;
+
+    --line: var(--ink);
+    --focus: #257de0;
+
+    --sans: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --figures: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #12171f;
+      --tile: #1a212b;
+      --ink: #e6eaf0;
+      --ink-2: #a4aebd;
+      --ink-3: #8592a4;
+      --rule: #2e3846;
+      --rule-soft: #252e3a;
+      --slot-empty: #263040;
+      --waiting: #8f9aac;
+      --running: #338ced;
+      --succeeded-text: #4cd463;
+      --retrying-text: #fbc24d;
+      --dead-text: #f07172;
+      --focus: #6aabf1;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 400 16px/1.5 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .page { max-width: 1240px; margin: 0 auto; padding: 28px 28px 64px; }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font: 600 1.25rem/1.3 var(--sans); }
+  h3 { font: 600 1rem/1.35 var(--sans); }
+  .lede { color: var(--ink-2); max-width: 62ch; }
+  .muted { color: var(--ink-3); }
+  .mono { font-family: var(--mono); font-size: 0.8125rem; letter-spacing: -0.01em; }
+  a { color: inherit; }
+
+  button, select {
+    font: 500 0.9375rem/1 var(--sans); color: var(--ink);
+    border-radius: 6px; border: 1px solid var(--rule); background: var(--tile);
+    padding: 0.6rem 0.85rem; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--ink-3); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button.danger { color: var(--dead-text); }
+  button.danger:hover:not(:disabled) { border-color: var(--dead); }
+  button.small { padding: 0.4rem 0.65rem; font-size: 0.875rem; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* ------------------------------------------------------------ header */
+  header.top {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap;
+    padding-bottom: 24px;
+  }
+  .wordmark { font: 600 2.25rem/1 var(--figures); letter-spacing: -0.01em; margin-bottom: 8px; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 0.9375rem; }
+  .conn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--waiting); }
+  .conn.live .dot { background: var(--succeeded); }
+  .conn.down .dot { background: var(--dead); }
+
+  /* ------------------------------------------------------------ flow (hero) */
+  .flow {
+    position: relative;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 72px; row-gap: 40px;
+    padding: 8px 0 36px;
+  }
+  .flow svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .wires path { fill: none; stroke: var(--rule); stroke-width: 2; }
+  .wires .head { fill: var(--rule); }
+  .station {
+    position: relative; z-index: 1;
+    background: var(--tile); border-radius: 10px; padding: 16px 18px 18px;
+    border: 1px solid var(--rule-soft);
+  }
+  .station .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .glyph {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+    font-size: 0.75rem; font-weight: 600; color: #fff; flex: none;
+  }
+  .glyph.waiting { background: var(--waiting); }
+  .glyph.running { background: var(--running); }
+  .glyph.succeeded { background: var(--succeeded); }
+  .glyph.retrying { background: var(--retrying); color: #3d2a00; }
+  .glyph.dead { background: var(--dead); }
+  .station .count { font: 600 3rem/1.05 var(--figures); letter-spacing: -0.015em; margin: 10px 0 4px; }
+  .station .what { color: var(--ink-2); font-size: 0.9375rem; }
+  .station.bump { animation: bump 600ms ease-out; }
+  @keyframes bump { from { box-shadow: 0 0 0 3px var(--bump-color, var(--rule)); } to { box-shadow: 0 0 0 0 transparent; } }
+  #st-waiting { grid-column: 1; grid-row: 1; --bump-color: var(--waiting); }
+  #st-running { grid-column: 2; grid-row: 1; --bump-color: var(--running); }
+  #st-succeeded { grid-column: 3; grid-row: 1; --bump-color: var(--succeeded); }
+  #st-retrying { grid-column: 1; grid-row: 2; --bump-color: var(--retrying); }
+  #st-dead { grid-column: 3; grid-row: 2; --bump-color: var(--dead); }
+  .flow .note { grid-column: 2; grid-row: 2; align-self: center; color: var(--ink-3); font-size: 0.875rem; max-width: 30ch; z-index: 1; }
+
+  /* ------------------------------------------------------------ sections */
+  section.band { border-top: 1px solid var(--rule); padding: 28px 0; }
+  .band-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+  .band-head p { color: var(--ink-2); max-width: 70ch; }
+  .split { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 40px; }
+  .thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; }
+
+  /* ------------------------------------------------------------ chart */
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .chart-now { font: 600 2rem/1 var(--figures); }
+  .chart-now small { font: 400 0.9375rem var(--sans); color: var(--ink-2); margin-left: 6px; }
+  .chart-wrap { position: relative; height: 220px; }
+  .chart-wrap svg { display: block; width: 100%; height: 100%; }
+  .grid line { stroke: var(--rule-soft); stroke-width: 1; }
+  .grid text, .xaxis text { fill: var(--ink-3); font: 400 12px var(--sans); }
+  .series { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .area { fill: var(--line); opacity: 0.06; }
+  .cross { stroke: var(--ink-3); stroke-width: 1; }
+  .hover-dot { fill: var(--line); stroke: var(--tile); stroke-width: 2; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--ink); color: var(--bg);
+    padding: 6px 9px; border-radius: 6px; font-size: 0.875rem; white-space: nowrap; transform: translate(-50%, -120%);
+  }
+  details.table-view { margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; }
+  details.table-view table { border-collapse: collapse; margin-top: 8px; }
+  details.table-view td, details.table-view th { padding: 2px 16px 2px 0; text-align: left; font-weight: 400; }
+
+  /* ------------------------------------------------------------ actions */
+  .actions { display: flex; flex-direction: column; gap: 22px; }
+  .actions .group { display: flex; flex-direction: column; gap: 8px; }
+  .actions .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .actions .hint { color: var(--ink-3); font-size: 0.875rem; }
+  .result { font-size: 0.9375rem; color: var(--ink-2); min-height: 1.5em; }
+
+  /* ------------------------------------------------------------ workers */
+  .workers { display: flex; flex-direction: column; gap: 10px; }
+  .worker {
+    display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 2fr) minmax(150px, 1fr) auto;
+    gap: 20px; align-items: center;
+    background: var(--tile); border: 1px solid var(--rule-soft); border-radius: 10px; padding: 14px 16px;
+  }
+  .worker .who .state { font-size: 0.9375rem; color: var(--ink-2); }
+  .worker.crashed { background: transparent; border-style: dashed; border-color: var(--dead); }
+  .worker.crashed .who .state { color: var(--dead-text); font-weight: 500; }
+  .slots { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; max-width: 420px; }
+  .slot { aspect-ratio: 1; border-radius: 2px; background: var(--slot-empty); }
+  .slot.on { background: var(--running); }
+  .slot.held {
+    background: repeating-linear-gradient(45deg, var(--dead) 0 2px, transparent 2px 5px);
+    outline: 1px solid var(--dead); outline-offset: -1px;
+  }
+  .slots-caption { font-size: 0.875rem; color: var(--ink-3); margin-top: 6px; }
+  .worker .tally { font-size: 0.9375rem; color: var(--ink-2); }
+  .worker .tally b { color: var(--ink); font: 600 1.125rem var(--figures); }
+  .empty { color: var(--ink-2); padding: 18px 0; }
+  .empty code { font-family: var(--mono); font-size: 0.8125rem; }
+
+  /* ------------------------------------------------------------ lists */
+  .list { display: flex; flex-direction: column; }
+  .item { padding: 12px 0; border-bottom: 1px solid var(--rule-soft); display: flex; flex-direction: column; gap: 4px; }
+  .item:first-child { padding-top: 0; }
+  .item .line1 { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .item .title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .item .err { font-size: 0.875rem; color: var(--ink-2); overflow-wrap: anywhere; }
+  .status-text { font-size: 0.875rem; font-weight: 500; }
+  .status-text.waiting { color: var(--ink-2); }
+  .status-text.running { color: var(--running); }
+  .status-text.succeeded { color: var(--succeeded-text); }
+  .status-text.retrying { color: var(--retrying-text); }
+  .status-text.dead { color: var(--dead-text); }
+  .attempts { display: flex; gap: 4px; align-items: center; }
+  .attempts .a { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--rule); }
+  .attempts .a.fail { background: var(--retrying); border-color: var(--retrying); }
+  .attempts .a.final-fail { background: var(--dead); border-color: var(--dead); }
+  .attempts .a.ok { background: var(--succeeded); border-color: var(--succeeded); }
+  .attempts .a.now { border-color: var(--running); background: var(--running); }
+  .attempts .label { font-size: 0.8125rem; color: var(--ink-3); margin-left: 4px; }
+  .feed .item { flex-direction: row; gap: 10px; font-size: 0.9375rem; }
+  .feed time { color: var(--ink-3); font-size: 0.8125rem; flex: none; padding-top: 2px; min-width: 62px; }
+
+  footer { border-top: 1px solid var(--rule); padding-top: 18px; color: var(--ink-3); font-size: 0.875rem; }
+
+  /* ------------------------------------------------------------ responsive */
+  @media (max-width: 960px) {
+    .split, .thirds { grid-template-columns: 1fr; }
+    .flow { column-gap: 28px; }
+    .worker { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 20px 16px 48px; }
+    .flow { grid-template-columns: 1fr; row-gap: 12px; }
+    .flow > .station, .flow .note { grid-column: 1 !important; grid-row: auto !important; }
+    .flow svg.wires { display: none; }
+    .station .count { font-size: 2.25rem; }
+    .worker { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .station.bump { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <div>
+      <h1 class="wordmark">job-queue</h1>
+      <p class="lede">A job queue on Postgres with retries, a dead-letter queue and crash recovery.
+        Everything on this page is live: add jobs, crash a worker, and watch the queue recover.</p>
+    </div>
+    <div class="conn" id="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  </header>
+
+  <!-- Lifecycle: where every job is right now -->
+  <div class="flow" id="flow" aria-label="Jobs by state">
+    <svg class="wires" id="wires" aria-hidden="true"></svg>
+    <div class="station" id="st-waiting">
+      <div class="name"><span class="glyph waiting" aria-hidden="true">◷</span>Waiting</div>
+      <div class="count" data-count="waiting">0</div>
+      <p class="what">Ready for the next free worker slot.</p>
+    </div>
+    <div class="station" id="st-running">
+      <div class="name"><span class="glyph running" aria-hidden="true">▶</span>Running</div>
+      <div class="count" data-count="running">0</div>
+      <p class="what">Leased to a worker. The lease expires if the worker dies.</p>
+    </div>
+    <div class="station" id="st-succeeded">
+      <div class="name"><span class="glyph succeeded" aria-hidden="true">✓</span>Succeeded</div>
+      <div class="count" data-count="succeeded">0</div>
+      <p class="what">Finished. Its result was recorded exactly once.</p>
+    </div>
+    <div class="station" id="st-retrying">
+      <div class="name"><span class="glyph retrying" aria-hidden="true">↻</span>Retrying</div>
+      <div class="count" data-count="retryWaiting">0</div>
+      <p class="what">Failed, waiting out a growing random delay before the next attempt.</p>
+    </div>
+    <p class="note" id="flow-note">A failed job goes back to waiting until it runs out of attempts.</p>
+    <div class="station" id="st-dead">
+      <div class="name"><span class="glyph dead" aria-hidden="true">✕</span>Dead-lettered</div>
+      <div class="count" data-count="dead">0</div>
+      <p class="what">Out of attempts. Kept with its error history so you can replay it.</p>
+    </div>
+  </div>
+
+  <section class="band split">
+    <div>
+      <div class="chart-head">
+        <h2>Jobs finished per second</h2>
+        <div class="chart-now"><span id="rate-now">0</span><small>right now</small></div>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="chart" role="img" aria-label="Jobs finished per second over the last 90 seconds"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+      </div>
+      <details class="table-view">
+        <summary>Show the last 10 seconds as a table</summary>
+        <table><thead><tr><th>Seconds ago</th><th>Jobs finished per second</th></tr></thead><tbody id="rate-table"></tbody></table>
+      </details>
+    </div>
+
+    <div class="actions">
+      <div class="group">
+        <h3>Add one job and follow it</h3>
+        <div class="row">
+          <button data-one="quick">Quick job</button>
+          <button data-one="slow">Slow job (3 s)</button>
+          <button data-one="flaky">Flaky job</button>
+          <button data-one="poison">Poison job</button>
+        </div>
+        <p class="hint">Flaky fails twice, then succeeds. Poison fails every time and ends up dead-lettered.</p>
+      </div>
+
+      <div class="group">
+        <h3>Add many jobs</h3>
+        <div class="row">
+          <label class="muted" for="burst-count">How many</label>
+          <select id="burst-count"><option value="100">100</option><option value="1000" selected>1,000</option><option value="5000">5,000</option></select>
+          <label class="muted" for="burst-kind">Kind</label>
+          <select id="burst-kind">
+            <option value="quick">Quick</option>
+            <option value="io" selected>50 ms each</option>
+            <option value="mixed">Mixed, some fail</option>
+          </select>
+        </div>
+        <div class="row"><button class="primary" id="burst">Send 1,000 jobs</button></div>
+        <p class="result" id="burst-result" aria-live="polite"></p>
+      </div>
+
+      <div class="group">
+        <h3>Idempotency</h3>
+        <div class="row"><button id="idem">Send the same request twice</button></div>
+        <p class="result" id="idem-result" aria-live="polite">Both requests carry one Idempotency-Key, so only one job should exist.</p>
+      </div>
+
+      <div class="group" id="reset-group" hidden>
+        <div class="row"><button class="danger" id="reset">Delete all jobs</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band-head">
+      <h2>Workers</h2>
+      <p id="workers-intro">Each square is one job slot. Blue squares are jobs running now.</p>
+    </div>
+    <div class="workers" id="workers"></div>
+  </section>
+
+  <section class="band thirds">
+    <div>
+      <div class="band-head"><h2>Jobs you added</h2></div>
+      <div class="list" id="tracked">
+        <p class="empty">Add one job above to follow it through each attempt.</p>
+      </div>
+    </div>
+    <div>
+      <div class="band-head"><h2>Dead-letter queue</h2></div>
+      <div class="list" id="dlq"></div>
+    </div>
+    <div>
+      <div class="band-head"><h2>What just happened</h2></div>
+      <div class="list feed" id="feed">
+        <p class="empty">Events show up here as the queue changes.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>Updated every second from <span class="mono">/dashboard/state</span>. Source, design notes and load-test results are in the repository README.</footer>
+</div>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const fmt = new Intl.NumberFormat("en-US");
+const shortId = (id) => String(id).slice(0, 8);
+
+/** Tiny DOM builder. Text is always set with textContent, never parsed as HTML. */
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+
+async function api(method, path, body, headers = {}) {
+  const res = await fetch(path, {
+    method, headers: body ? { "Content-Type": "application/json", ...headers } : headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch { /* empty body */ }
+  return { status: res.status, ok: res.ok, data, headers: res.headers };
+}
+
+/* ------------------------------------------------------------------ activity feed */
+const feedEl = $("#feed");
+function event(text) {
+  if (feedEl.querySelector(".empty")) feedEl.textContent = "";
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  feedEl.prepend(h("div", { class: "item" }, h("time", {}, t), h("span", {}, text)));
+  while (feedEl.children.length > 30) feedEl.lastChild.remove();
+}
+
+/* ------------------------------------------------------------------ flow wires */
+function drawWires() {
+  const svg = $("#wires"), flow = $("#flow");
+  if (getComputedStyle(svg).display === "none") return;
+  const fb = flow.getBoundingClientRect();
+  const r = (id) => { const b = $(id).getBoundingClientRect(); return { l: b.left - fb.left, r: b.right - fb.left, t: b.top - fb.top, b: b.bottom - fb.top, cx: (b.left + b.right) / 2 - fb.left, cy: (b.top + b.bottom) / 2 - fb.top }; };
+  const W = r("#st-waiting"), R = r("#st-running"), S = r("#st-succeeded"), Y = r("#st-retrying"), D = r("#st-dead");
+  const head = (x, y, dir) => {   // small triangle pointing right/left/up/down
+    const s = 6, p = { right: [[x, y], [x - s * 1.4, y - s], [x - s * 1.4, y + s]], down: [[x, y], [x - s, y - s * 1.4], [x + s, y - s * 1.4]],
+      up: [[x, y], [x - s, y + s * 1.4], [x + s, y + s * 1.4]], left: [[x, y], [x + s * 1.4, y - s], [x + s * 1.4, y + s]] }[dir];
+    return `<polygon class="head" points="${p.map((q) => q.join(",")).join(" ")}"/>`;
+  };
+  const midY = (R.b + Y.t) / 2;
+  svg.innerHTML =
+    // waiting → running → succeeded
+    `<path d="M${W.r + 4},${W.cy} H${R.l - 6}"/>${head(R.l - 2, W.cy, "right")}` +
+    `<path d="M${R.r + 4},${R.cy} H${S.l - 6}"/>${head(S.l - 2, R.cy, "right")}` +
+    // running → retrying (down and left), retrying → waiting (up)
+    `<path d="M${R.cx - 30},${R.b + 2} V${midY} H${Y.r - 48} V${Y.t - 8}"/>${head(Y.r - 48, Y.t - 2, "down")}` +
+    `<path d="M${Y.l + 40},${Y.t - 2} V${W.b + 8}"/>${head(Y.l + 40, W.b + 2, "up")}` +
+    // running → dead (down and right)
+    `<path d="M${R.cx + 30},${R.b + 2} V${midY} H${D.l + 48} V${D.t - 8}"/>${head(D.l + 48, D.t - 2, "down")}`;
+}
+new ResizeObserver(drawWires).observe($("#flow"));
+
+/* ------------------------------------------------------------------ counts */
+const lastCounts = {};
+function renderCounts(c) {
+  for (const el of document.querySelectorAll("[data-count]")) {
+    const key = el.dataset.count, v = c[key];
+    if (lastCounts[key] !== undefined && v > lastCounts[key]) {
+      const st = el.closest(".station");
+      st.classList.remove("bump"); void st.offsetWidth; st.classList.add("bump");
+    }
+    el.textContent = fmt.format(v);
+  }
+  if (lastCounts.dead !== undefined && c.dead > lastCounts.dead) {
+    const n = c.dead - lastCounts.dead;
+    event(`${fmt.format(n)} ${n === 1 ? "job" : "jobs"} ran out of attempts and moved to the dead-letter queue.`);
+  }
+  Object.assign(lastCounts, c);
+}
+
+/* ------------------------------------------------------------------ throughput chart */
+const WINDOW = 90;
+const rates = [];          // { t: ms, v: jobs/s }
+let prevDone = null, prevT = null;
+
+function recordRate(c, t) {
+  const done = c.succeeded + c.dead;
+  if (prevDone !== null) {
+    const dt = (t - prevT) / 1000;
+    const v = done >= prevDone && dt > 0 ? (done - prevDone) / dt : 0;  // a reset makes done drop: show 0
+    rates.push({ t, v });
+    while (rates.length > WINDOW) rates.shift();
+  }
+  prevDone = done; prevT = t;
+}
+
+function niceMax(v) {
+  if (v <= 5) return 5;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+let hoverIdx = null;
+function drawChart() {
+  const svg = $("#chart"), wrap = $("#chart-wrap");
+  const W = wrap.clientWidth, H = wrap.clientHeight, padL = 44, padR = 8, padT = 10, padB = 24;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const max = niceMax(Math.max(...rates.map((r) => r.v), 1) * 1.1);
+  const x = (i) => padL + (pw * (WINDOW - rates.length + i)) / (WINDOW - 1);
+  const y = (v) => padT + ph - (v / max) * ph;
+
+  let out = `<g class="grid">`;
+  for (const f of [0, 0.5, 1]) {
+    const gy = y(max * f);
+    out += `<line x1="${padL}" x2="${W - padR}" y1="${gy}" y2="${gy}"/><text x="${padL - 8}" y="${gy + 4}" text-anchor="end">${fmt.format(max * f)}</text>`;
+  }
+  out += `</g><g class="xaxis"><text x="${padL}" y="${H - 6}">90 s ago</text><text x="${W - padR}" y="${H - 6}" text-anchor="end">now</text></g>`;
+  if (rates.length > 1) {
+    const pts = rates.map((r, i) => `${x(i).toFixed(1)},${y(r.v).toFixed(1)}`);
+    out += `<path class="area" d="M${x(0)},${y(0)} L${pts.join(" L")} L${x(rates.length - 1)},${y(0)} Z"/>`;
+    out += `<path class="series" d="M${pts.join(" L")}"/>`;
+  }
+  if (hoverIdx !== null && rates[hoverIdx]) {
+    const hx = x(hoverIdx), hy = y(rates[hoverIdx].v);
+    out += `<line class="cross" x1="${hx}" x2="${hx}" y1="${padT}" y2="${padT + ph}"/><circle class="hover-dot" cx="${hx}" cy="${hy}" r="5"/>`;
+    const tip = $("#tooltip");
+    const ago = Math.round((rates[rates.length - 1].t - rates[hoverIdx].t) / 1000);
+    tip.textContent = `${ago === 0 ? "Now" : ago + " s ago"}: ${fmt.format(Math.round(rates[hoverIdx].v))} jobs/s`;
+    tip.style.left = `${Math.min(Math.max(hx, 70), W - 70)}px`; tip.style.top = `${hy}px`; tip.hidden = false;
+  } else {
+    $("#tooltip").hidden = true;
+  }
+  out += `<rect id="hit" x="${padL}" y="${padT}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  svg.innerHTML = out;
+
+  const last = rates.length ? rates[rates.length - 1].v : 0;
+  $("#rate-now").textContent = fmt.format(Math.round(last));
+  const body = $("#rate-table"); body.textContent = "";
+  rates.slice(-10).reverse().forEach((r, i) => body.append(h("tr", {}, h("td", {}, i === 0 ? "now" : `${i}`), h("td", {}, fmt.format(Math.round(r.v))))));
+}
+$("#chart-wrap").addEventListener("pointermove", (e) => {
+  const wrap = $("#chart-wrap"), W = wrap.clientWidth, padL = 44, pw = W - padL - 8;
+  const px = e.clientX - wrap.getBoundingClientRect().left;
+  const slot = Math.round(((px - padL) / pw) * (WINDOW - 1)) - (WINDOW - rates.length);
+  hoverIdx = slot >= 0 && slot < rates.length ? slot : null;
+  drawChart();
+});
+$("#chart-wrap").addEventListener("pointerleave", () => { hoverIdx = null; drawChart(); });
+new ResizeObserver(drawChart).observe($("#chart-wrap"));
+
+/* ------------------------------------------------------------------ workers */
+const workerRows = new Map();   // workerId → { el, refs }
+const workerSeen = new Map();   // workerId → { crashed, held }
+let firstState = true, demoMode = false, leaseSeconds = 30;
+
+function workerRow(id) {
+  const refs = {};
+  const el = h("div", { class: "worker" },
+    h("div", { class: "who" }, h("div", { class: "mono" }, id), refs.state = h("div", { class: "state" })),
+    h("div", {}, refs.slots = h("div", { class: "slots", "aria-hidden": "true" }), refs.caption = h("div", { class: "slots-caption" })),
+    refs.tally = h("div", { class: "tally" }),
+    refs.actions = h("div", {}));
+  refs.crash = h("button", { class: "small danger", onclick: () => crashWorker(id, refs.crash) }, "Crash worker");
+  return { el, refs, slotCount: 0 };
+}
+
+function renderWorkers(list) {
+  const box = $("#workers");
+  const live = list.filter((w) => w.secondsSinceSeen < 3);
+  $("#workers-intro").textContent = demoMode
+    ? "Each square is one job slot. Blue squares are jobs running now. Crash a worker to see the reaper return its jobs to the queue once the lease expires."
+    : "Each square is one job slot. Blue squares are jobs running now.";
+
+  if (list.length === 0) {
+    workerRows.clear();
+    box.replaceChildren(h("p", { class: "empty" }, "No workers are running. Start some with ", h("code", {}, "docker compose up -d --scale worker=3"), "."));
+    return;
+  }
+  if (box.querySelector(".empty")) box.textContent = "";
+
+  const ids = new Set(list.map((w) => w.workerId));
+  for (const [id, row] of workerRows) if (!ids.has(id)) { row.el.remove(); workerRows.delete(id); }
+
+  list.forEach((w, i) => {
+    let row = workerRows.get(w.workerId);
+    if (!row) { row = workerRow(w.workerId); workerRows.set(w.workerId, row); }
+    if (box.children[i] !== row.el) box.insertBefore(row.el, box.children[i] || null);
+    const { refs } = row;
+    const crashed = w.secondsSinceSeen >= 3;
+    row.el.classList.toggle("crashed", crashed);
+
+    if (row.slotCount !== w.concurrency) {
+      refs.slots.replaceChildren(...Array.from({ length: w.concurrency }, () => h("span", { class: "slot" })));
+      refs.slots.style.gridTemplateColumns = `repeat(${Math.min(w.concurrency, 16)}, 1fr)`;
+      row.slotCount = w.concurrency;
+    }
+    const filled = crashed ? w.leasesHeld : w.inFlight;
+    [...refs.slots.children].forEach((s, k) => { s.className = "slot" + (k < filled ? (crashed ? " held" : " on") : ""); });
+
+    if (crashed) {
+      refs.state.textContent = `Not responding for ${Math.round(w.secondsSinceSeen)} s`;
+      if (w.leasesHeld > 0) {
+        const left = Math.max(0, Math.ceil(w.leaseExpiresInSeconds ?? 0));
+        refs.caption.textContent = left > 0
+          ? `Still holds ${w.leasesHeld} ${w.leasesHeld === 1 ? "job" : "jobs"}. Back in the queue in about ${left} s, when the lease expires.`
+          : `Lease expired. The reaper is returning ${w.leasesHeld} ${w.leasesHeld === 1 ? "job" : "jobs"} to the queue.`;
+      } else {
+        refs.caption.textContent = "Holds no jobs. Nothing was lost.";
+      }
+    } else {
+      refs.state.textContent = "Running";
+      refs.caption.textContent = `${w.inFlight} of ${w.concurrency} slots busy`;
+    }
+    refs.tally.replaceChildren(h("b", {}, fmt.format(w.succeeded)), " finished", h("br"),
+      h("span", { class: "muted" }, `${fmt.format(w.failed)} failed ${w.failed === 1 ? "attempt" : "attempts"}`));
+    refs.actions.replaceChildren(demoMode && !crashed ? refs.crash : "");
+
+    // events
+    const prev = workerSeen.get(w.workerId);
+    if (!prev && !firstState) event(`Worker ${w.workerId} joined.`);
+    if (prev && crashed && !prev.crashed) {
+      event(`Worker ${w.workerId} stopped responding while holding ${w.leasesHeld} ${w.leasesHeld === 1 ? "job" : "jobs"}.`);
+    }
+    if (prev && crashed && prev.held > 0 && w.leasesHeld === 0) {
+      event(`The reaper returned ${prev.held} ${prev.held === 1 ? "job" : "jobs"} from worker ${w.workerId} to the queue.`);
+    }
+    workerSeen.set(w.workerId, { crashed, held: w.leasesHeld });
+  });
+  return live.length;
+}
+
+async function crashWorker(id, btn) {
+  btn.disabled = true;
+  const r = await api("POST", `/dashboard/workers/${encodeURIComponent(id)}/crash`);
+  if (r.ok) event(`You crashed worker ${id}. It halts without releasing its jobs, like kill -9.`);
+  else { event(`Could not crash worker ${id}: ${r.data?.message || r.data?.detail || "HTTP " + r.status}.`); btn.disabled = false; }
+}
+
+/* ------------------------------------------------------------------ dead-letter queue */
+function renderDlq(items) {
+  const box = $("#dlq");
+  if (items.length === 0) {
+    box.replaceChildren(h("p", { class: "empty" }, "Empty. A job lands here after its last failed attempt. Add a poison job to see one."));
+    return;
+  }
+  const key = items.map((d) => d.id).join(",");
+  if (box.dataset.key === key) return;   // unchanged: keep focus and hover state
+  box.dataset.key = key;
+  box.replaceChildren(...items.map((d) => {
+    const btn = h("button", { class: "small" }, "Replay");
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const r = await api("POST", `/dlq/${d.id}/replay`);
+      if (r.ok) { event(`You replayed ${d.type} job ${shortId(d.jobId)}. It starts again from attempt 1.`); track(r.data); }
+      else { event(`Replay failed: ${r.data?.detail || "HTTP " + r.status}.`); btn.disabled = false; }
+    });
+    return h("div", { class: "item" },
+      h("div", { class: "line1" },
+        h("div", { class: "title" }, h("span", { class: "glyph dead", "aria-hidden": "true" }, "✕"), h("b", {}, d.type), h("span", { class: "mono muted" }, shortId(d.jobId))),
+        btn),
+      h("div", { class: "muted", style: "font-size:.875rem" }, `${d.attempts} ${d.attempts === 1 ? "attempt" : "attempts"}`),
+      d.lastError ? h("div", { class: "err" }, d.lastError) : null);
+  }));
+}
+
+/* ------------------------------------------------------------------ tracked jobs */
+const tracked = new Map();   // jobId → job
+const STATUS = {
+  waiting: ["◷", "Waiting"], retrying: ["↻", "Waiting to retry"], running: ["▶", "Running"],
+  succeeded: ["✓", "Succeeded"], dead: ["✕", "Dead-lettered"],
+};
+const jobState = (j) => j.status === "queued" ? (j.attempts > 0 ? "retrying" : "waiting") : j.status;
+
+function track(job) {
+  tracked.set(job.id, job);
+  while (tracked.size > 6) tracked.delete(tracked.keys().next().value);
+  renderTracked();
+}
+
+function renderTracked() {
+  const box = $("#tracked");
+  if (tracked.size === 0) return;
+  box.replaceChildren(...[...tracked.values()].reverse().map((j) => {
+    const st = jobState(j), [glyph, label] = STATUS[st];
+    const errors = Array.isArray(j.errors) ? j.errors : [];
+    const dots = [];
+    for (let a = 1; a <= j.maxAttempts; a++) {
+      let c = "a";
+      if (a <= errors.length) c += (st === "dead" && a === j.attempts) ? " final-fail" : " fail";
+      else if (a === j.attempts && st === "succeeded") c += " ok";
+      else if (a === j.attempts && st === "running") c += " now";
+      dots.push(h("span", { class: c }));
+    }
+    const what = st === "succeeded" ? `succeeded on attempt ${j.attempts}`
+      : st === "dead" ? `gave up after ${j.attempts} attempts`
+      : st === "running" ? `attempt ${j.attempts} of ${j.maxAttempts}`
+      : st === "retrying" ? `attempt ${j.attempts + 1} of ${j.maxAttempts} is scheduled`
+      : `${j.maxAttempts} attempts allowed`;
+    return h("div", { class: "item" },
+      h("div", { class: "line1" },
+        h("div", { class: "title" }, h("span", { class: `glyph ${st}`, "aria-hidden": "true" }, glyph), h("b", {}, j.type), h("span", { class: "mono muted" }, shortId(j.id))),
+        h("span", { class: `status-text ${st}` }, label)),
+      h("div", { class: "attempts", role: "img", "aria-label": what }, dots, h("span", { class: "label" }, what)),
+      j.lastError ? h("div", { class: "err" }, j.lastError) : null);
+  }));
+}
+
+async function refreshTracked() {
+  const open = [...tracked.values()].filter((j) => j.status !== "succeeded" && j.status !== "dead");
+  await Promise.all(open.map(async (j) => {
+    const r = await api("GET", `/jobs/${j.id}`);
+    if (r.ok) tracked.set(j.id, r.data);
+    else if (r.status === 404) tracked.delete(j.id);   // deleted by a reset
+  }));
+  if (open.length) renderTracked();
+}
+
+const ONE = {
+  quick:  { type: "noop" },
+  slow:   { type: "sleep", payload: { ms: 3000 } },
+  flaky:  { type: "flaky", payload: { failTimes: 2 }, maxAttempts: 5 },
+  poison: { type: "poison", maxAttempts: 3 },
+};
+for (const b of document.querySelectorAll("[data-one]")) {
+  b.addEventListener("click", async () => {
+    const r = await api("POST", "/jobs", ONE[b.dataset.one]);
+    if (r.ok) track(r.data);
+    else event(`Could not add the job: ${r.status === 503 ? "the API is overloaded, try again" : "HTTP " + r.status}.`);
+  });
+}
+
+/* ------------------------------------------------------------------ burst */
+const burstBtn = $("#burst"), burstCount = $("#burst-count");
+const syncBurstLabel = () => { burstBtn.textContent = `Send ${fmt.format(+burstCount.value)} jobs`; };
+burstCount.addEventListener("change", syncBurstLabel);
+
+function burstBody(kind) {
+  if (kind === "quick") return { type: "noop" };
+  if (kind === "io") return { type: "sleep", payload: { ms: 50 } };
+  const r = Math.random();
+  if (r < 0.8) return { type: "sleep", payload: { ms: 20 } };
+  if (r < 0.95) return { type: "flaky", payload: { failTimes: Math.floor(Math.random() * 3) }, maxAttempts: 5 };
+  return { type: "poison", maxAttempts: 3 };
+}
+
+burstBtn.addEventListener("click", async () => {
+  const total = +burstCount.value, kind = $("#burst-kind").value, out = $("#burst-result");
+  burstBtn.disabled = true;
+  let sent = 0, accepted = 0, rejected = 0;
+  const started = performance.now();
+  const worker = async () => {
+    while (sent < total) {
+      sent++;
+      try {
+        const res = await fetch("/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(burstBody(kind)) });
+        if (res.status === 201) accepted++; else rejected++;
+      } catch { rejected++; }
+      if (sent % 100 === 0) out.textContent = `Sending… ${fmt.format(sent)} of ${fmt.format(total)}`;
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, worker));
+  const secs = (performance.now() - started) / 1000;
+  out.textContent = `Sent ${fmt.format(total)} jobs in ${secs.toFixed(1)} s. ${fmt.format(accepted)} accepted` +
+    (rejected ? `, ${fmt.format(rejected)} turned away by load shedding.` : ".");
+  event(`You sent ${fmt.format(total)} jobs (${$("#burst-kind").selectedOptions[0].textContent.toLowerCase()}).`);
+  burstBtn.disabled = false;
+});
+
+/* ------------------------------------------------------------------ idempotency */
+$("#idem").addEventListener("click", async () => {
+  const key = `demo-${crypto.randomUUID()}`, out = $("#idem-result");
+  const a = await api("POST", "/jobs", { type: "noop" }, { "Idempotency-Key": key });
+  const b = await api("POST", "/jobs", { type: "noop" }, { "Idempotency-Key": key });
+  if (a.status === 201 && b.status === 200 && a.data.id === b.data.id) {
+    out.textContent = `First request: 201 Created, job ${shortId(a.data.id)}. Second request: 200 OK, the same job, marked as a replay. One job exists.`;
+  } else {
+    out.textContent = `Unexpected result: ${a.status} then ${b.status}.`;
+  }
+  event("You sent the same request twice with one Idempotency-Key. One job was created.");
+});
+
+/* ------------------------------------------------------------------ reset */
+$("#reset").addEventListener("click", async () => {
+  if (!confirm("Delete every job, including the dead-letter queue? Workers keep running.")) return;
+  const r = await api("POST", "/dashboard/reset");
+  if (r.ok) {
+    tracked.clear(); $("#tracked").replaceChildren(h("p", { class: "empty" }, "Add one job above to follow it through each attempt."));
+    for (const k of Object.keys(lastCounts)) delete lastCounts[k];
+    event("You deleted all jobs.");
+  } else event(`Reset failed: HTTP ${r.status}.`);
+});
+
+/* ------------------------------------------------------------------ poll loop */
+async function poll() {
+  const conn = $("#conn"), connText = $("#conn-text");
+  try {
+    const r = await api("GET", "/dashboard/state");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const s = r.data;
+    demoMode = s.demoMode; leaseSeconds = s.leaseSeconds;
+    $("#reset-group").hidden = !demoMode;
+    recordRate(s.counts, Date.parse(s.serverTime));   // server clock: steadier than the browser's
+    renderCounts(s.counts);
+    drawChart();
+    const live = renderWorkers(s.workers) ?? 0;
+    renderDlq(s.deadLetters);
+    await refreshTracked();
+    conn.className = "conn live";
+    connText.textContent = `Live. ${live} ${live === 1 ? "worker" : "workers"} running, lease ${leaseSeconds} s.`;
+    firstState = false;
+  } catch (e) {
+    conn.className = "conn down";
+    connText.textContent = "Can't reach the API. Retrying every second.";
+  }
+}
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
